@@ -82,13 +82,55 @@ export PUBTATOR_OUTPUT_DIR="results"
 uv run python accessing_pubtator_api.py
 ```
 
+## Retrying Failed PMIDs
+
+If some PMIDs fail during the initial run (network issues, API errors, etc.), you can retry just the failed PMIDs using the `retry_failed_pmids.py` script.
+
+### Command Line Usage
+
+```bash
+# Default: reads output/Failed.csv and saves to output_retry/
+uv run python retry_failed_pmids.py
+```
+
+### Python Script Usage
+
+```python
+from retry_failed_pmids import retry_failed
+
+# Retry with default settings
+retry_failed()
+
+# Retry with custom files
+retry_failed(
+    failed_file='output/Failed.csv',
+    output_dir='output_retry'
+)
+```
+
+### Retry Output Files
+
+The retry script creates a new `output_retry/` directory with:
+- `NER_retry.csv` - NER results from retried PMIDs
+- `Relations_retry.csv` - Relations from retried PMIDs
+- `Failed_retry.csv` - PMIDs that still failed (if any)
+
+### Notes
+
+- Uses smaller batch size (10) for better stability
+- Handles both `output/Failed.csv` and `PMIDs_failed.csv` formats
+- Original failed file is not modified
+
 ## Output Files
 
 | File | Description |
 |------|-------------|
-| `output/NER.csv` | Entity annotations (genes, diseases, chemicals, variants, species). Columns include: PMC, PMID, entity text, locations, type, name, identifier |
-| `output/Relations.csv` | Relations between entities (treat, cause, interact, etc.). Includes relation type, source, and target entities |
-| `output/Failed.csv` | PMIDs that failed to fetch with error codes |
+| `output/NER.csv` | Entity annotations from initial run (genes, diseases, chemicals, variants, species). Columns include: PMC, PMID, entity text, locations, type, name, identifier |
+| `output/Relations.csv` | Relations from initial run (treat, cause, interact, etc.). Includes relation type, source, and target entities |
+| `output/Failed.csv` | PMIDs that failed during initial run with error codes |
+| `output_retry/NER_retry.csv` | Entity annotations from retry run |
+| `output_retry/Relations_retry.csv` | Relations from retry run |
+| `output_retry/Failed_retry.csv` | PMIDs that still failed after retry |
 
 ## Configuration
 
@@ -105,6 +147,7 @@ uv run python accessing_pubtator_api.py
 | **502 Bad Gateway** | Reduce `batch_size` to 10, check connection |
 | **429 Rate Limit** | Built-in rate limiter prevents this; check for other scripts |
 | **Timeout** | Reduce `batch_size`, check internet connection |
+| **Failed PMIDs** | Check `output/Failed.csv`, then run `uv run python retry_failed_pmids.py` |
 
 ## API Details
 
