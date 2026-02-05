@@ -57,24 +57,26 @@ class RateLimiter:
 # HTTP CLIENT
 # =============================================================================
 
-def fetch_with_retry(url, max_retries=3, timeout=30):
+def fetch_with_retry(url, max_retries=5, timeout=30):
     """Fetch URL with retry logic for transient errors."""
     for attempt in range(max_retries):
         try:
             response = requests.get(url, timeout=timeout)
             if response.status_code == 200:
                 return response
-            elif response.status_code in [502, 503, 504, 429]:
-                wait_time = (2 ** attempt) * 2  # 2, 4, 8 seconds
+            elif response.status_code in [429, 500, 502, 503, 504]:
+                # Exponential backoff: 2, 4, 8, 16, 32 seconds
+                wait_time = (2 ** (attempt + 1))
                 print(f"  HTTP {response.status_code} - Retry {attempt + 1}/{max_retries} after {wait_time}s...")
                 time.sleep(wait_time)
             else:
-                # Non-retryable error
+                # Non-retryable error (e.g., 400, 404)
                 return response
-        except requests.exceptions.Timeout:
-            print(f"  Timeout - Retry {attempt + 1}/{max_retries}...")
+        except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as e:
+            wait_time = (2 ** (attempt + 1))
+            print(f"  Network error ({type(e).__name__}): {e} - Retry {attempt + 1}/{max_retries} after {wait_time}s...")
             if attempt < max_retries - 1:
-                time.sleep(2 ** attempt)
+                time.sleep(wait_time)
         except requests.exceptions.RequestException as e:
             print(f"  Request error: {e}")
             if attempt < max_retries - 1:
@@ -140,7 +142,7 @@ def obtain_pubtator_ner_and_re_from_selected_pmids(pmids, ner_output_file=None, 
         rate_limiter.wait_if_needed()
 
         # Fetch with retry logic
-        response = fetch_with_retry(url, max_retries=3, timeout=30)
+        response = fetch_with_retry(url, max_retries=5, timeout=30)
 
         if response is None or response.status_code != 200:
             # Batch failed - record all PMIDs in batch as failed
@@ -207,7 +209,7 @@ def obtain_pubtator_ner_and_re_from_selected_pmids(pmids, ner_output_file=None, 
             print(f'Saving progress - Completed {end_idx}/{total_pmids} PMIDs')
             df_ner_results.to_csv(ner_output_file, index=False)
             df_rel_results.to_csv(relations_output_file, index=False)
-            pd.DataFrame(failed_pmids).to_csv(failed_pmids_file, index=False)
+            pd.DataFrame(failed_pmids, columns=['PMID', 'Error']).to_csv(failed_pmids_file, index=False)
 
     # Final save
     df_ner_results.to_csv(ner_output_file, index=False)
